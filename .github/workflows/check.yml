@@ -7,10 +7,10 @@ permissions:
   contents: read
 jobs:
   wallet:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
       - name: Build services and wait for the API
         run: docker compose up -d --build --wait --wait-timeout 150
       - name: Test transfers, concurrency and sessions
@@ -29,7 +29,7 @@ jobs:
       - name: Install browser test tools
         run: |
           python3 -m pip install playwright==1.56.0
-          python3 -m playwright install --with-deps chromium
+          python3 -m playwright install --with-deps --only-shell chromium
       - name: Verify browser flows
         run: python3 tests/browser.py
       - name: Diagnostics

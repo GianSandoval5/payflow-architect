@@ -1,0 +1,275 @@
+{
+  "info": {
+    "name": "PayFlow · Transferencia y reintento",
+    "description": "Ejecuta los pasos en orden en tu instancia local. Se usa una cuenta ficticia nueva y la cookie de sesión del cliente.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "http://127.0.0.1:8080/api"
+    }
+  ],
+  "item": [
+    {
+      "name": "01 · Iniciar demo",
+      "request": {
+        "method": "POST",
+        "url": "{{baseUrl}}/auth/demo",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('HTTP 201', () => pm.response.to.have.status(201));",
+              "pm.collectionVariables.set('key', pm.variables.replaceIn('{{$guid}}'));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "02 · Consultar saldo",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/wallet",
+        "header": []
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+              "pm.test('Saldo inicial', () => pm.expect(pm.response.json().balanceCents).to.equal(122760));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "03 · Enviar S/ 27.60",
+      "request": {
+        "method": "POST",
+        "url": "{{baseUrl}}/transfers",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Idempotency-Key",
+            "value": "{{key}}"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\"recipient\": \"diego\", \"amountCents\": 2760, \"note\": \"Cena en Piura\"}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('HTTP 201', () => pm.response.to.have.status(201));",
+              "pm.collectionVariables.set('transfer', pm.response.json().id);"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "04 · Reintentar con la misma clave",
+      "request": {
+        "method": "POST",
+        "url": "{{baseUrl}}/transfers",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Idempotency-Key",
+            "value": "{{key}}"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\"recipient\": \"diego\", \"amountCents\": 2760, \"note\": \"Cena en Piura\"}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+              "pm.test('Mismo comprobante', () => pm.expect(pm.response.json().id).to.equal(pm.collectionVariables.get('transfer')));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "05 · Rechazar el cambio de monto",
+      "request": {
+        "method": "POST",
+        "url": "{{baseUrl}}/transfers",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Idempotency-Key",
+            "value": "{{key}}"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\"recipient\": \"diego\", \"amountCents\": 2761, \"note\": \"Cena en Piura\"}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('HTTP 409', () => pm.response.to.have.status(409));",
+              "pm.test('Conflicto de clave', () => pm.expect(pm.response.json().error).to.equal('KEY_CONFLICT'));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "06 · Recuperar comprobante",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/transfers/{{transfer}}",
+        "header": []
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+              "pm.test('Importe correcto', () => pm.expect(pm.response.json().amountCents).to.equal(2760));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "07 · Verificar el débito único",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/wallet",
+        "header": []
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+              "pm.test('Saldo final', () => pm.expect(pm.response.json().balanceCents).to.equal(120000));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "08 · Cerrar sesión",
+      "request": {
+        "method": "POST",
+        "url": "{{baseUrl}}/auth/logout",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('HTTP 204', () => pm.response.to.have.status(204));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "09 · Comprobar revocación",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/wallet",
+        "header": []
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('HTTP 401', () => pm.response.to.have.status(401));"
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

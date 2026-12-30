@@ -12,3 +12,4 @@
 .vscode/
 *.iml
 test-results/
+.venv/
