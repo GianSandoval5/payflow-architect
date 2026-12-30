@@ -1,0 +1,36 @@
+name: PayFlow CI
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  wallet:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build services and wait for the API
+        run: docker compose up -d --build --wait --wait-timeout 150
+      - name: Test transfers, concurrency and sessions
+        run: python3 tests/api.py
+      - name: Reconcile ledger and check database permissions
+        run: docker compose exec -T db psql -U postgres -d payflow < tests/reconcile.sql
+      - name: Confirm restart without rebuild
+        run: |
+          docker compose down
+          docker compose up -d --no-build --wait --wait-timeout 150
+          docker compose exec -T db psql -U postgres -d payflow < tests/reconcile.sql
+      - name: Install browser test tools
+        run: |
+          python3 -m pip install playwright==1.56.0
+          python3 -m playwright install --with-deps chromium
+      - name: Verify browser flows
+        run: python3 tests/browser.py
+      - name: Diagnostics
+        if: failure()
+        run: docker compose logs --tail=100
+      - name: Remove CI containers and test data
+        if: always()
+        run: docker compose down -v

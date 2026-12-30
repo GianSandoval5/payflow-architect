@@ -1,0 +1,52 @@
+name: payflow-architect
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: payflow
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${DB_ADMIN_PASSWORD:-demo_db_local}
+      USERS_PASSWORD: ${USERS_PASSWORD:-demo_users_local}
+      LEDGER_PASSWORD: ${LEDGER_PASSWORD:-demo_ledger_local}
+    volumes:
+      - data:/var/lib/postgresql/data
+      - ./db:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U postgres -d payflow"]
+      interval: 3s
+      timeout: 3s
+      retries: 30
+  users:
+    build:
+      context: .
+      dockerfile: users/Dockerfile
+    depends_on:
+      db: { condition: service_healthy }
+    environment:
+      DB_URL: jdbc:postgresql://db:5432/payflow
+      USERS_PASSWORD: ${USERS_PASSWORD:-demo_users_local}
+  ledger:
+    build:
+      context: .
+      dockerfile: ledger/Dockerfile
+    depends_on:
+      db: { condition: service_healthy }
+    environment:
+      DB_URL: jdbc:postgresql://db:5432/payflow
+      LEDGER_PASSWORD: ${LEDGER_PASSWORD:-demo_ledger_local}
+  gateway:
+    build:
+      context: .
+      dockerfile: gateway/Dockerfile
+    depends_on: [users, ledger]
+    environment:
+      USERS_URL: http://users:8081
+      LEDGER_URL: http://ledger:8082
+    ports: ["127.0.0.1:${PAYFLOW_PORT:-8080}:8080"]
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:8080/api/health').then(r=>process.exit(r.ok ? 0 : 1)).catch(()=>process.exit(1))"]
+      interval: 4s
+      timeout: 5s
+      retries: 30
+volumes:
+  data:
