@@ -1,0 +1,14 @@
+**/node_modules/
+**/dist/
+**/target/
+**/__pycache__/
+*.log
+*.class
+.env
+.env.*
+!.env.example
+.DS_Store
+.idea/
+.vscode/
+*.iml
+test-results/
