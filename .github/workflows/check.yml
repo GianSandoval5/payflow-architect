@@ -15,6 +15,10 @@ jobs:
         run: docker compose up -d --build --wait --wait-timeout 150
       - name: Test transfers, concurrency and sessions
         run: python3 tests/api.py
+      - name: Exercise concurrent replays and forced rollback
+        run: |
+          python3 tests/load.py
+          docker compose exec -T db psql -U postgres -d payflow < tests/rollback.sql
       - name: Reconcile ledger and check database permissions
         run: docker compose exec -T db psql -U postgres -d payflow < tests/reconcile.sql
       - name: Confirm restart without rebuild
