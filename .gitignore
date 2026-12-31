@@ -13,3 +13,10 @@
 *.iml
 test-results/
 .venv/
+**/.terraform/
+*.tfstate*
+*.tfvars
+*.tfplan
+.payflow.env
+*.apk
+*.ipa
