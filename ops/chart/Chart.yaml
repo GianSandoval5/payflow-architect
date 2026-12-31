@@ -1,0 +1,6 @@
+apiVersion: v2
+name: payflow
+description: Simulador aislado de billetera y análisis de riesgo
+type: application
+version: 0.2.0
+appVersion: "2.0.0"

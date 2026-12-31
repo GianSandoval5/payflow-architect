@@ -1,0 +1,71 @@
+name: Kafka and Kubernetes
+on:
+  workflow_dispatch:
+  push:
+    paths: ['ops/**','scripts/**','risk/**','compose*.yaml','db/**','gateway/**','tests/risk_flow.py','tests/observe.py','.github/workflows/platform.yml']
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  integration:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 28
+    steps:
+      - uses: actions/checkout@v6
+      - name: Build and start the extended stack
+        run: |
+          sh scripts/plus.sh
+          sh scripts/plus.sh exec -T prometheus promtool check config /etc/prometheus/prometheus.yml
+      - name: Verify Kafka outage, replay, alert review and observability
+        run: |
+          set -a
+          . ./.payflow.env
+          set +a
+          sh scripts/plus.sh stop kafka
+          python3 tests/risk_flow.py outage
+          sh scripts/plus.sh start kafka
+          python3 tests/risk_flow.py verify
+          python3 tests/observe.py
+          sh scripts/plus.sh exec -T db psql -U postgres -d payflow < tests/reconcile.sql
+      - name: Exercise the dashboard
+        run: |
+          set -a
+          . ./.payflow.env
+          set +a
+          python3 -m pip install playwright==1.56.0
+          python3 -m playwright install --with-deps --only-shell chromium
+          python3 tests/risk_flow.py browser
+      - name: Compose logs
+        if: failure()
+        run: sh scripts/plus.sh logs --tail 40
+      - name: Retain images for the Kubernetes smoke test
+        run: |
+          for svc in gateway users ledger risk; do
+            docker tag "$(sh scripts/plus.sh images -q "$svc" | head -1)" "payflow/$svc:dev"
+          done
+          sh scripts/plus.sh down -v
+      - uses: azure/setup-helm@v4
+        with:
+          version: v3.18.6
+      - uses: helm/kind-action@v1
+        with:
+          cluster_name: payflow-ci
+          wait: 180s
+      - name: Deploy to a disposable Kubernetes cluster
+        run: |
+          scripts/chart.sh lint
+          kind load docker-image --name payflow-ci payflow/gateway:dev payflow/users:dev payflow/ledger:dev payflow/risk:dev
+          scripts/secret.sh
+          scripts/chart.sh deploy
+          kubectl -n payflow get pods
+          kubectl -n payflow port-forward svc/gateway 8080:8080 &
+          kubectl -n payflow port-forward svc/risk 8090:8090 &
+          sleep 4
+          curl -fsS http://127.0.0.1:8090/health
+          python3 tests/api.py
+          kubectl -n payflow exec -i deploy/db -- psql -U postgres -d payflow < tests/reconcile.sql
+      - name: Diagnose Kubernetes failures
+        if: failure()
+        run: |
+          kubectl -n payflow get pods || true
+          kubectl -n payflow get events --sort-by=.lastTimestamp | tail -40 || true

@@ -1,0 +1,18 @@
+groups:
+  - name: payflow
+    rules:
+      - alert: RiskBacklog
+        expr: payflow_risk_oldest_seconds > 90
+        for: 30s
+        labels: {severity: warning}
+        annotations: {summary: 'Hay operaciones sin analizar hace más de 90 segundos'}
+      - alert: TargetDown
+        expr: up{job=~"risk|gateway"} == 0
+        for: 1m
+        labels: {severity: critical}
+        annotations: {summary: 'No hay métricas del servicio'}
+      - alert: Gateway5xx
+        expr: sum(increase(payflow_http_duration_seconds_count{status=~"5.."}[5m])) >= 5
+        for: 30s
+        labels: {severity: warning}
+        annotations: {summary: 'Fallos repetidos de la API'}

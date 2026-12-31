@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>PayFlow · Riesgo</title>
+    <link rel="stylesheet" href="style.css" />
+    <script defer src="admin.js"></script>
+  </head>
+  <body>
+    <header>
+      <strong>PayFlow <span> / Riesgo</span></strong
+      ><span>Simulador · PEN</span>
+    </header>
+    <main>
+      <form id="login">
+        <h1>Revisión de alertas</h1>
+        <label>Clave del panel<input id="key" type="password" required autocomplete="off" /></label
+        ><button>Entrar</button>
+      </form>
+      <section id="console" hidden>
+        <div class="row">
+          <h1>Control de operaciones</h1>
+          <div class="actions">
+            <button id="refresh">Actualizar</button><button id="csv">Exportar CSV</button
+            ><button id="print">Imprimir</button><button id="exit">Salir</button>
+          </div>
+        </div>
+        <div id="summary"></div>
+        <h2>Alertas de riesgo</h2>
+        <p>
+          Se marca un envío desde S/ 500 o el quinto en 60 segundos. Revisar la alerta no modifica
+          el saldo.
+        </p>
+        <p id="empty">Sin alertas. Envía S/ 500 en la billetera para activar un ejemplo.</p>
+        <div id="list"></div>
+        <small
+          >Hasta 100 alertas, con las pendientes primero. El CSV incluye todo el historial.</small
+        >
+      </section>
+      <p role="alert" id="message"></p>
+    </main>
+  </body>
+</html>

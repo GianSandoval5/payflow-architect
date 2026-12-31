@@ -7,3 +7,9 @@
 docs
 tests
 .venv
+mobile
+infra
+ops
+.payflow.env
+**/.terraform
+**/*.tfstate*

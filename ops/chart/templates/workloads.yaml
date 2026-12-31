@@ -1,0 +1,113 @@
+{{- range $name, $svc := .Values.services }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ $name }}
+spec:
+  type: ClusterIP
+  selector:
+    app.kubernetes.io/name: {{ $name }}
+  ports:
+  {{- range $protocol, $port := $svc.ports }}
+    - name: {{ $protocol }}
+      port: {{ $port }}
+      targetPort: {{ $protocol }}
+  {{- end }}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ $name }}
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: {{ $name }}
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: {{ $name }}
+      annotations:
+        config-sha: {{ ($.Files.Glob "files/*").AsConfig | sha256sum }}
+    spec:
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      {{- if eq $name "risk" }}
+      initContainers:
+        - name: migrate
+          image: postgres:16-alpine
+          command: ["sh","-ec","until pg_isready -h db -U postgres; do sleep 2; done; psql -X -f /migration.sql"]
+          env:
+            - {name: PGUSER, value: postgres}
+            - {name: PGHOST, value: db}
+            - {name: PGDATABASE, value: payflow}
+            - name: PGPASSWORD
+              valueFrom:
+                secretKeyRef: {name: {{ $.Values.secret }}, key: POSTGRES_PASSWORD}
+            - name: RISK_DB_PASSWORD
+              valueFrom:
+                secretKeyRef: {name: {{ $.Values.secret }}, key: RISK_DB_PASSWORD}
+          volumeMounts:
+            - {name: config, mountPath: /migration.sql, subPath: migrate.sql, readOnly: true}
+      {{- end }}
+      containers:
+        - name: {{ $name }}
+          image: {{ $svc.image | default (printf "%s/%s:%s" $.Values.registry $name $.Values.tag) | quote }}
+          imagePullPolicy: IfNotPresent
+          securityContext:
+            allowPrivilegeEscalation: false
+          resources:
+            requests: {cpu: 75m, memory: 128Mi}
+            limits: {memory: 1536Mi}
+          ports:
+          {{- range $protocol, $port := $svc.ports }}
+            - {name: {{ $protocol }}, containerPort: {{ $port }}}
+          {{- end }}
+          env:
+          {{- range $key, $value := $svc.env }}
+            - name: {{ $key }}
+              value: {{ $value | quote }}
+          {{- end }}
+          {{- range $key := $svc.keys }}
+            - name: {{ $key }}
+              valueFrom:
+                secretKeyRef: {name: {{ $.Values.secret }}, key: {{ $key }}}
+          {{- end }}
+          readinessProbe:
+            periodSeconds: 5
+            timeoutSeconds: 4
+            failureThreshold: 12
+          {{- if $svc.probe }}
+            httpGet: {port: http, path: {{ $svc.probe | quote }}}
+          {{- else if eq $name "db" }}
+            exec: {command: ["pg_isready","-U","postgres","-h","127.0.0.1","-d","payflow"]}
+          {{- else if eq $name "kafka" }}
+            tcpSocket: {port: broker}
+          {{- else }}
+            tcpSocket: {port: http}
+          {{- end }}
+          {{- if $svc.files }}
+          volumeMounts:
+          {{- range $entry := $svc.files }}
+            - name: config
+              mountPath: {{ index $entry 1 }}
+              subPath: {{ index $entry 0 }}
+              readOnly: true
+          {{- end }}
+          {{- if eq $name "db" }}
+            - {name: dbdata, mountPath: /var/lib/postgresql/data}
+          {{- end }}
+          {{- end }}
+      {{- if or $svc.files (eq $name "risk") }}
+      volumes:
+        - name: config
+          configMap: {name: payflow-config}
+        {{- if eq $name "db" }}
+        - name: dbdata
+          persistentVolumeClaim: {claimName: payflow-db}
+        {{- end }}
+      {{- end }}
+{{- end }}

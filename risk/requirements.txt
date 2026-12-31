@@ -1,0 +1,7 @@
+fastapi==0.121.3
+uvicorn==0.38.0
+psycopg[binary]==3.2.13
+confluent-kafka==2.12.2
+prometheus-client==0.23.1
+opentelemetry-sdk==1.38.0
+opentelemetry-exporter-otlp-proto-http==1.38.0

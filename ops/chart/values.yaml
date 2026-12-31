@@ -1,0 +1,72 @@
+registry: payflow
+tag: dev
+secret: payflow-private
+storage: 5Gi
+services:
+  db:
+    image: postgres:16-alpine
+    ports: {sql: 5432}
+    env: {POSTGRES_USER: postgres, POSTGRES_DB: payflow, PGDATA: /var/lib/postgresql/data/pgdata}
+    keys: [POSTGRES_PASSWORD, USERS_PASSWORD, LEDGER_PASSWORD]
+    files:
+      - [01-roles.sh, /docker-entrypoint-initdb.d/01-roles.sh]
+      - [02-schema.sql, /docker-entrypoint-initdb.d/02-schema.sql]
+  users:
+    ports: {http: 8081}
+    probe: /api/auth/health
+    env: {DB_URL: "jdbc:postgresql://db:5432/payflow"}
+    keys: [USERS_PASSWORD]
+  ledger:
+    ports: {http: 8082}
+    probe: /api/health
+    env: {DB_URL: "jdbc:postgresql://db:5432/payflow"}
+    keys: [LEDGER_PASSWORD]
+  gateway:
+    ports: {http: 8080, metrics: 9091}
+    probe: /api/health
+    env: {USERS_URL: "http://users:8081", LEDGER_URL: "http://ledger:8082"}
+  kafka:
+    image: apache/kafka:3.9.1
+    ports: {broker: 9092, controller: 9093}
+    env:
+      KAFKA_NODE_ID: "1"
+      KAFKA_PROCESS_ROLES: broker,controller
+      KAFKA_LISTENERS: PLAINTEXT://:9092,CONTROLLER://:9093
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka:9092
+      KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: CONTROLLER:PLAINTEXT,PLAINTEXT:PLAINTEXT
+      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@localhost:9093
+      KAFKA_INTER_BROKER_LISTENER_NAME: PLAINTEXT
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: "1"
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: "1"
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: "1"
+      KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS: "0"
+      KAFKA_LOG_DIRS: /tmp/kraft-combined-logs
+      KAFKA_HEAP_OPTS: -Xms256M -Xmx512M
+      CLUSTER_ID: MkU3OEVBNTcwNTJENDM2Qk
+  risk:
+    ports: {http: 8090}
+    probe: /health
+    env: {PGHOST: db, KAFKA_BOOTSTRAP: "kafka:9092", OTEL_EXPORTER_OTLP_ENDPOINT: "http://jaeger:4318"}
+    keys: [RISK_DB_PASSWORD, RISK_TOKEN]
+  prometheus:
+    image: prom/prometheus:v3.5.0
+    ports: {http: 9090}
+    probe: /-/ready
+    files:
+      - [prometheus.yml, /etc/prometheus/prometheus.yml]
+      - [alerts.yml, /etc/prometheus/alerts.yml]
+  grafana:
+    image: grafana/grafana:12.2.1
+    ports: {http: 3000}
+    probe: /api/health
+    env: {GF_USERS_ALLOW_SIGN_UP: "false", GF_ANALYTICS_REPORTING_ENABLED: "false"}
+    keys: [GF_SECURITY_ADMIN_PASSWORD]
+    files:
+      - [source.yml, /etc/grafana/provisioning/datasources/source.yml]
+      - [provider.yml, /etc/grafana/provisioning/dashboards/provider.yml]
+      - [dashboard.json, /dashboards/payflow.json]
+  jaeger:
+    image: jaegertracing/all-in-one:1.76.0
+    ports: {http: 16686, otlp: 4318}
+    env: {COLLECTOR_OTLP_ENABLED: "true"}

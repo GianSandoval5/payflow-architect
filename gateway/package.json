@@ -12,6 +12,7 @@
     "@nestjs/platform-express": "^11.1.6",
     "express": "^5.1.0",
     "express-rate-limit": "^8.2.1",
+    "prom-client": "^14.2.0",
     "reflect-metadata": "^0.2.2",
     "rxjs": "^7.8.2",
     "swagger-ui-dist": "^5.36.0"

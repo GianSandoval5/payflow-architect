@@ -1,4 +1,6 @@
 import 'reflect-metadata'
+import { Histogram, register } from 'prom-client'
+import { createServer } from 'node:http'
 import { All, Controller, Module, Req, Res } from '@nestjs/common'
 import { NestFactory } from '@nestjs/core'
 import express, { Request, Response, NextFunction } from 'express'
@@ -84,6 +86,28 @@ async function main() {
   const app = await NestFactory.create(AppModule, { bodyParser: false })
   const server = app.getHttpAdapter().getInstance() as express.Express
   server.disable('x-powered-by')
+  // Metrics listen on a separate internal port. Never use an alias or ID as a label.
+  const duration = new Histogram({
+    name: 'payflow_http_duration_seconds',
+    help: 'Time to complete a gateway request',
+    labelNames: ['route', 'status'],
+    buckets: [0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2, 5, 15],
+  })
+  server.use('/api', (req: Request, res: Response, next: NextFunction) => {
+    const route =
+      /^\/(wallet|activity|contacts|transfers|auth|health)(?:\/|$)/.exec(req.path)?.[1] ?? 'other'
+    const done = duration.startTimer()
+    res.once('finish', () => done({ route, status: String(res.statusCode) }))
+    next()
+  })
+  createServer(async (req, res) => {
+    if (req.url !== '/metrics') {
+      res.writeHead(404).end()
+      return
+    }
+    res.setHeader('content-type', register.contentType)
+    res.end(await register.metrics())
+  }).listen(9091, '0.0.0.0')
   server.use((req: Request, res: Response, next: NextFunction) => {
     res.set({
       'Content-Security-Policy':
