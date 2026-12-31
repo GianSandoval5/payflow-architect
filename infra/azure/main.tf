@@ -46,7 +46,22 @@ resource "azurerm_container_registry" "images" {
   admin_enabled       = false
 }
 
+resource "azurerm_user_assigned_identity" "aks" {
+  for_each            = toset(["control", "kubelet"])
+  name                = "${var.name}-${each.key}"
+  location            = azurerm_resource_group.demo.location
+  resource_group_name = azurerm_resource_group.demo.name
+}
+
+resource "azurerm_role_assignment" "assign_kubelet" {
+  scope                            = azurerm_user_assigned_identity.aks["kubelet"].id
+  role_definition_name             = "Managed Identity Operator"
+  principal_id                     = azurerm_user_assigned_identity.aks["control"].principal_id
+  skip_service_principal_aad_check = true
+}
+
 resource "azurerm_kubernetes_cluster" "wallet" {
+  depends_on                        = [azurerm_role_assignment.assign_kubelet, azurerm_role_assignment.pull]
   name                              = "aks-${var.name}"
   location                          = azurerm_resource_group.demo.location
   resource_group_name               = azurerm_resource_group.demo.name
@@ -73,7 +88,13 @@ resource "azurerm_kubernetes_cluster" "wallet" {
     }
   }
   identity {
-    type = "SystemAssigned"
+    type         = "UserAssigned"
+    identity_ids = [azurerm_user_assigned_identity.aks["control"].id]
+  }
+  kubelet_identity {
+    client_id                 = azurerm_user_assigned_identity.aks["kubelet"].client_id
+    object_id                 = azurerm_user_assigned_identity.aks["kubelet"].principal_id
+    user_assigned_identity_id = azurerm_user_assigned_identity.aks["kubelet"].id
   }
   network_profile {
     network_plugin      = "azure"
@@ -85,7 +106,7 @@ resource "azurerm_kubernetes_cluster" "wallet" {
 resource "azurerm_role_assignment" "pull" {
   scope                            = azurerm_container_registry.images.id
   role_definition_name             = "AcrPull"
-  principal_id                     = azurerm_kubernetes_cluster.wallet.kubelet_identity[0].object_id
+  principal_id                     = azurerm_user_assigned_identity.aks["kubelet"].principal_id
   skip_service_principal_aad_check = true
 }
 resource "azurerm_role_assignment" "push" {
