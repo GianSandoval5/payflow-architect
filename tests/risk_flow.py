@@ -73,6 +73,7 @@ def browser():
         page.locator("#key").fill(TOKEN)
         page.locator("form button").click()
         expect(page.locator("#summary")).to_contain_text("Analizadas")
+        expect(page.locator("#empty")).to_be_hidden()
         expect(page.locator("#list")).to_contain_text("Monto alto")
         expect(page.locator("#list")).to_contain_text("Frecuencia alta")
         page.on("dialog", lambda prompt: prompt.accept())

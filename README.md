@@ -2,11 +2,24 @@
 
 [![PayFlow CI](https://github.com/GianSandoval5/payflow-architect/actions/workflows/check.yml/badge.svg)](https://github.com/GianSandoval5/payflow-architect/actions/workflows/check.yml)
 
-Una billetera de prueba en soles peruanos. **Si la conexión se corta después del débito, el cliente puede recuperar el mismo comprobante sin pagar dos veces.** La demo incluye cuentas, transferencias por alias, saldos, comprobantes y un historial paginado.
+[![Mobile and Azure](https://github.com/GianSandoval5/payflow-architect/actions/workflows/native.yml/badge.svg)](https://github.com/GianSandoval5/payflow-architect/actions/workflows/native.yml)
+[![Kafka and Kubernetes](https://github.com/GianSandoval5/payflow-architect/actions/workflows/platform.yml/badge.svg)](https://github.com/GianSandoval5/payflow-architect/actions/workflows/platform.yml)
 
-[Arquitectura y decisiones](docs/arquitectura.md) · [Pruebas reproducibles](docs/pruebas.md) · [OpenAPI](web/public/openapi.yaml) · [Postman](docs/PayFlow.postman_collection.json) · [Vista móvil](docs/movil.png)
+Una billetera de prueba en soles peruanos para web, Android e iOS. **Si la conexión se corta después del débito, el cliente puede recuperar el mismo comprobante sin pagar dos veces.** La demo incluye cuentas, transferencias por alias, saldos, comprobantes y un historial paginado.
+
+[Arquitectura y decisiones](docs/arquitectura.md) · [Pruebas reproducibles](docs/pruebas.md) · [OpenAPI](web/public/openapi.yaml) · [Postman](docs/PayFlow.postman_collection.json) · [Web en pantalla pequeña](docs/movil.png)
 
 ![Billetera de demostración con saldo, contactos y últimos movimientos](docs/billetera.png)
+
+## Elige una demostración
+
+| Recorrido | Qué puedes probar | Guía |
+| --- | --- | --- |
+| Billetera web | Enviar dinero con dos usuarios y recuperar un comprobante | [Inicio rápido](#probar-en-una-mac-o-en-linux) |
+| App Flutter | Alias, QR y confirmación biométrica opcional por sesión | [Android e iOS](docs/movil.md) |
+| Riesgo | Alertas de monto y frecuencia, revisión, CSV y recuperación ante una caída de Kafka | [Operación local](docs/operaciones.md) |
+| Observabilidad | Métricas con Prometheus, ocho paneles en Grafana y trazas de OpenTelemetry en Jaeger | [Monitorización](docs/operaciones.md#arquitectura-de-eventos) |
+| Infraestructura | Despliegue mediante Helm y plan de AKS y ACR con Terraform | [Kubernetes y Azure](docs/azure.md) |
 
 ## Probar en una Mac o en Linux
 
@@ -37,11 +50,25 @@ Usa siempre el mismo host para conservar la sesión. La [documentación interact
 | Volver a ejecutar sin recompilar | `docker compose up -d --no-build` |
 | Reconstruir tras modificar código | `docker compose up -d --build --wait` |
 
+## Activar riesgo y monitorización
+
+Desde la raíz, los siguientes comandos levantan el conjunto completo y muestran las claves locales del panel y de Grafana. El primero prepara las tablas de riesgo también sobre una base creada en la primera versión.
+
+```bash
+sh scripts/plus.sh
+sh scripts/plus.sh keys
+```
+
+Abre el [panel de riesgo](http://localhost:8090), ingresa con el valor de `RISK_TOKEN` y envía S/ 510 desde la billetera. Al actualizar el panel aparecerá una alerta de monto. La revisión posterior no modifica el asiento. Para detener todos los servicios usa `sh scripts/plus.sh down`.
+
+![Panel de revisión de alertas con datos de prueba](docs/riesgo.png)
+
 ## Cómo se procesa un pago
 
 ```mermaid
 flowchart TD
     B["Navegador · React y TypeScript"] --> G["Gateway · NestJS"]
+    M["Flutter · Android e iOS"] --> G
     G -->|Sesiones| U["Usuarios · Spring Boot"]
     G -->|Pagos y consultas| L["Billetera · Quarkus"]
     U -->|Alta y sesión| D[("PostgreSQL 16")]
@@ -71,11 +98,11 @@ docker compose exec -T db psql -U postgres -d payflow < tests/reconcile.sql
 
 La [guía de pruebas](docs/pruebas.md) cubre los reintentos concurrentes, el sobregiro, el corte de conexión, el reinicio y la conciliación. [GitHub Actions](.github/workflows/check.yml) compila y verifica la aplicación desde cero.
 
-## Alcance de la primera entrega
+## Alcance y límites
 
 El proyecto funciona en local con dinero ficticio. Los cuatro contactos de ejemplo reciben transferencias y carecen de acceso interactivo. La cuenta demo dura una sesión y su historial se conserva en el volumen de prueba. Usa datos inventados y una contraseña exclusiva para el simulador.
 
-La siguiente entrega prevista es un cliente Flutter con pagos QR. El análisis de fraude, la mensajería, la aplicación administrativa y el despliegue en Azure quedan para etapas posteriores. La web actual es la billetera del usuario. El proyecto carece de conexión a bancos y pasarelas de pago.
+El QR identifica un destinatario de PayFlow. La aplicación siempre pide revisar el nombre y confirmar el importe. Las alertas se basan en reglas explicables y se procesan después de la transferencia. El laboratorio usa un broker, una instancia de PostgreSQL y una clave de operador. La infraestructura de Azure se aprovisiona aparte y puede generar cargos. El proyecto carece de conexión a bancos y pasarelas de pago.
 
 ## Autor
 

@@ -52,7 +52,10 @@ jobs:
       - if: runner.os == 'Linux'
         run: flutter build apk --debug --dart-define=PAYFLOW_API=http://10.0.2.2:8080/api/
       - if: runner.os == 'macOS'
-        run: flutter build ios --simulator --debug --no-codesign
+        run: |
+          flutter build ios --simulator --debug --no-codesign
+          test -x build/ios/iphonesimulator/Runner.app/Runner
+          tar -C build/ios/iphonesimulator -czf payflow-ios.tar.gz Runner.app
       - if: runner.os == 'Linux'
         uses: actions/upload-artifact@v4
         with:
@@ -64,6 +67,6 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: PayFlow-simulador-iOS
-          path: mobile/build/ios/iphonesimulator/Runner.app
+          path: mobile/payflow-ios.tar.gz
           if-no-files-found: error
           retention-days: 14

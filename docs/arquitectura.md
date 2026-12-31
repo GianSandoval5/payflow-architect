@@ -62,6 +62,12 @@ Spring Boot aplica BCrypt a la contraseña y genera un identificador de sesión 
 
 La demostración emplea HTTP local, contraseñas de base de datos de ejemplo y una cuota de autenticación en memoria. Antes de plantear un entorno público habría que separar secretos y entornos, usar HTTPS y cookies seguras, revisar permisos y retención, validar recuperación de respaldos y someter todo el sistema a una revisión de seguridad. Las cuentas de prueba y la emisión automática están pensadas para uso local.
 
-### ADR 05 · Evolución por etapas
+### ADR 05 · Eventos y riesgo
 
-Las notificaciones y la analítica futura pueden consumir eventos fuera del camino de pago. Si se añade Kafka, el siguiente paso es escribir un evento de salida junto al asiento, publicar con reintentos y deduplicar por identificador en cada consumidor. Esta primera entrega mantiene la confirmación en PostgreSQL y no necesita un intermediario de mensajes.
+El modo ampliado usa un [outbox transaccional](../ops/chart/files/migrate.sql), Kafka y un consumidor idempotente. El registro del evento forma parte del commit de PostgreSQL. El publicador puede repetir mensajes. La base vincula cada evaluación a un identificador único. La [guía de operación](operaciones.md) explica el flujo, los límites de las reglas, la gestión de alertas y la recuperación.
+
+### ADR 06 · Clientes y despliegue
+
+El [cliente Flutter](movil.md) comparte la API del navegador. La lectura de QR no inicia un pago por sí sola. La sesión se mantiene en memoria y el envío pendiente se conserva en el almacén seguro del dispositivo. Se pide autorización biométrica al habilitar la función y al confirmar una operación en esa sesión.
+
+El [chart de Helm](azure.md) mantiene los servicios dentro del clúster y reutiliza el esquema y las reglas del modo ampliado. El flujo de Azure separa el plan de infraestructura de la publicación de imágenes. Las pruebas automáticas operan con un proveedor simulado y un clúster temporal.
